@@ -214,15 +214,37 @@ int object_read(const unsigned char *hash, char *type, void **data, size_t *size
     }
 
     // 5. Parse header
+    char header[64];
     char *null_pos = memchr(buffer, '\0', file_size);
     if (!null_pos) {
         free(buffer);
         return -1;
     }
 
-    sscanf((char *)buffer, "%s %zu", type, size);
+    size_t header_len = null_pos - (char *)buffer;
+    if (header_len >= sizeof(header)) {
+        free(buffer);
+        return -1;
+    }
 
-    size_t header_len = (null_pos - (char *)buffer) + 1;
+    memcpy(header, buffer, header_len);
+    header[header_len] = '\0';
+
+    // Extract type and size
+    char type_str[16];
+    sscanf(header, "%s %zu", type_str, size);
+    strcpy(type, type_str);
+
+    // 6. Extract data
+    size_t data_offset = header_len + 1;
+
+    *data = malloc(*size);
+    if (!*data) {
+        free(buffer);
+        return -1;
+    }
+
+memcpy(*data, buffer + data_offset, *size);
 
     // 6. Extract data
     *data = malloc(*size);
