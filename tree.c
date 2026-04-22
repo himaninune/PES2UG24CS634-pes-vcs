@@ -8,7 +8,8 @@
 //
 // Example single entry (conceptual):
 //   "100644 hello.txt\0" followed by 32 raw bytes of SHA-256
-
+#include "index.h"
+#include "object.h"
 #include "tree.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,11 +144,11 @@ int tree_from_index(ObjectID *id_out) {
     Tree tree;
     tree_init(&tree);
 
-    // Add all index entries to tree
-    for (size_t i = 0; i < index.count; i++) {
+    // Add entries from index into tree
+    for (int i = 0; i < index.count; i++) {
         IndexEntry *ie = &index.entries[i];
 
-        tree_add_entry(&tree, ie->path, ie->mode, &ie->oid);
+        tree_add_entry(&tree, ie->path, ie->mode, &ie->hash);
     }
 
     // Serialize tree
@@ -158,7 +159,7 @@ int tree_from_index(ObjectID *id_out) {
         return -1;
     }
 
-    // Write object
+    // Write tree object
     if (object_write(OBJ_TREE, data, len, id_out) != 0) {
         free(data);
         return -1;
