@@ -130,6 +130,7 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 // Phase 2: mapping logic
 // Phase 2: serialization step
 // Phase 2: writing tree object
+// Phase 2: final version
 // Returns 0 on success, -1 on error.
 int tree_from_index(Index *index, unsigned char *out_hash) {
     // Sort entries by path (important)
