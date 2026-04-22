@@ -127,7 +127,7 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //                       (e.g., `write_tree_level(entries, count, depth)`) to handle nested dirs.
 //   - tree_serialize  : convert your populated Tree struct into a binary buffer
 //   - object_write    : save that binary buffer to the store as OBJ_TREE
-//
+// Phase 2: mapping logic
 // Returns 0 on success, -1 on error.
 int tree_from_index(Index *index, unsigned char *out_hash) {
     // Sort entries by path (important)
@@ -146,7 +146,7 @@ int tree_from_index(Index *index, unsigned char *out_hash) {
         te->mode = ie->mode;
         strcpy(te->name, ie->path);
         memcpy(te->hash, ie->hash, 32);
-    }
+    }                        
 
     // Serialize tree
     size_t buf_size = entry_count * 256;
