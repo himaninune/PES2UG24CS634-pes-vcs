@@ -129,9 +129,47 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //   - object_write    : save that binary buffer to the store as OBJ_TREE
 //
 // Returns 0 on success, -1 on error.
-int tree_from_index(ObjectID *id_out) {
-    // TODO: Implement recursive tree building
-    // (See Lab Appendix for logical steps)
-    (void)id_out;
-    return -1;
+int tree_from_index(Index *index, unsigned char *out_hash) {
+    // Sort entries by path (important)
+    qsort(index->entries, index->count, sizeof(IndexEntry), compare_index_entries);
+
+    TreeEntry *entries = malloc(sizeof(TreeEntry) * index->count);
+    if (!entries) return -1;
+
+    int entry_count = 0;
+
+    for (size_t i = 0; i < index->count; i++) {
+        IndexEntry *ie = &index->entries[i];
+
+        TreeEntry *te = &entries[entry_count++];
+
+        te->mode = ie->mode;
+        strcpy(te->name, ie->path);
+        memcpy(te->hash, ie->hash, 32);
+    }
+
+    // Serialize tree
+    size_t buf_size = entry_count * 256;
+    unsigned char *buffer = malloc(buf_size);
+    if (!buffer) return -1;
+
+    size_t offset = 0;
+
+    for (int i = 0; i < entry_count; i++) {
+        TreeEntry *te = &entries[i];
+
+        offset += sprintf((char *)(buffer + offset), "%o %s", te->mode, te->name);
+        buffer[offset++] = '\0';
+
+        memcpy(buffer + offset, te->hash, 32);
+        offset += 32;
+    }
+
+    // Write tree object
+    int res = object_write("tree", buffer, offset, out_hash);
+
+    free(entries);
+    free(buffer);
+
+    return res;
 }
