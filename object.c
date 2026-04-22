@@ -24,8 +24,11 @@ int hex_to_hash(const char *hex, ObjectID *id_out) {
     }
     return 0;
 }
+
 void compute_hash(const void *data, size_t len, ObjectID *id_out) {
-    SHA256(data, len, id_out->hash);
+    ObjectID id;
+    compute_hash(buffer, total_size, &id);
+    memcpy(out_hash, id.hash, HASH_SIZE);
 }
 
 void object_path(const ObjectID *id, char *path_out, size_t path_size) {
@@ -120,7 +123,7 @@ int object_read(const ObjectID *id, ObjectType *type, void **data, size_t *size)
         return -1;
     }
 
-    // find header
+    // parse header
     char *null_pos = memchr(buffer, '\0', file_size);
     if (!null_pos) {
         free(buffer);
@@ -136,7 +139,7 @@ int object_read(const ObjectID *id, ObjectType *type, void **data, size_t *size)
     char type_str[16];
     sscanf(header, "%s %zu", type_str, size);
 
-    
+    // map type
     if (strcmp(type_str, "blob") == 0) {
         *type = OBJ_BLOB;
     } else if (strcmp(type_str, "tree") == 0) {
@@ -148,6 +151,7 @@ int object_read(const ObjectID *id, ObjectType *type, void **data, size_t *size)
         return -1;
     }
 
+    // extract data
     size_t data_offset = header_len + 1;
 
     *data = malloc(*size);
