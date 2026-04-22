@@ -128,6 +128,7 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //   - tree_serialize  : convert your populated Tree struct into a binary buffer
 //   - object_write    : save that binary buffer to the store as OBJ_TREE
 // Phase 2: mapping logic
+// Phase 2: serialization step
 // Returns 0 on success, -1 on error.
 int tree_from_index(Index *index, unsigned char *out_hash) {
     // Sort entries by path (important)
