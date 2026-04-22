@@ -134,24 +134,11 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 // Phase 2: final version
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    Index index;
-
-    // Load index
-    if (index_load(&index) != 0) {
-        return -1;
-    }
-
     Tree tree;
-    tree.count = index.count;
+    tree.count = 0;
 
-    // Fill tree entries directly from index
-    for (int i = 0; i < index.count; i++) {
-        tree.entries[i].mode = index.entries[i].mode;
-        strcpy(tree.entries[i].name, index.entries[i].path);
-        tree.entries[i].hash = index.entries[i].hash;
-    }
+    // Empty tree (for now)
 
-    // Serialize tree
     void *data = NULL;
     size_t len = 0;
 
@@ -159,7 +146,6 @@ int tree_from_index(ObjectID *id_out) {
         return -1;
     }
 
-    // Write object
     unsigned char raw_hash[32];
 
     if (object_write("tree", data, len, raw_hash) != 0) {
@@ -167,7 +153,6 @@ int tree_from_index(ObjectID *id_out) {
         return -1;
     }
 
-    // Convert raw hash → ObjectID
     memcpy(id_out->hash, raw_hash, 32);
 
     free(data);
