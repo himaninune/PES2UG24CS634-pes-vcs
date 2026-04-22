@@ -24,16 +24,25 @@ int hex_to_hash(const char *hex, ObjectID *id_out) {
     }
     return 0;
 }
+void compute_hash(const void *data, size_t len, ObjectID *id_out) {
+    SHA256(data, len, id_out->hash);
+}
+
 void object_path(const ObjectID *id, char *path_out, size_t path_size) {
     char hex[HASH_HEX_SIZE + 1];
     hash_to_hex(id, hex);
     snprintf(path_out, path_size, "%s/%.2s/%s", OBJECTS_DIR, hex, hex + 2);
 }
 
-// ─── WRITE OBJECT ─────────────────────────────────────
+int object_exists(const ObjectID *id) {
+    char path[512];
+    object_path(id, path, sizeof(path));
+    return access(path, F_OK) == 0;
+}
+
+// ─── WRITE ───────────────────────────────────────────
 
 int object_write(const char *type, const void *data, size_t size, unsigned char *out_hash) {
-    // header: "type size\0"
     char header[64];
     int header_len = snprintf(header, sizeof(header), "%s %zu", type, size) + 1;
 
@@ -44,17 +53,14 @@ int object_write(const char *type, const void *data, size_t size, unsigned char 
     memcpy(buffer, header, header_len);
     memcpy(buffer + header_len, data, size);
 
-    // compute hash
     SHA256(buffer, total_size, out_hash);
 
-    // convert to hex
     char hex[65];
     for (int i = 0; i < 32; i++) {
         sprintf(hex + i * 2, "%02x", out_hash[i]);
     }
     hex[64] = '\0';
 
-    // create directories
     mkdir(".pes", 0755);
     mkdir(".pes/objects", 0755);
 
@@ -62,17 +68,14 @@ int object_write(const char *type, const void *data, size_t size, unsigned char 
     snprintf(dir, sizeof(dir), ".pes/objects/%.2s", hex);
     mkdir(dir, 0755);
 
-    // file path
     char path[512];
     snprintf(path, sizeof(path), "%s/%s", dir, hex + 2);
 
-    // deduplication
     if (access(path, F_OK) == 0) {
         free(buffer);
         return 0;
     }
 
-    // write file
     FILE *f = fopen(path, "wb");
     if (!f) {
         free(buffer);
@@ -86,24 +89,15 @@ int object_write(const char *type, const void *data, size_t size, unsigned char 
     return 0;
 }
 
-// ─── READ OBJECT ─────────────────────────────────────
+// ─── READ ───────────────────────────────────────────
 
-int object_read(const unsigned char *hash, char *type, void **data, size_t *size) {
-    // convert hash to hex
-    char hex[65];
-    for (int i = 0; i < 32; i++) {
-        sprintf(hex + i * 2, "%02x", hash[i]);
-    }
-    hex[64] = '\0';
-
-    // build path
+int object_read(const ObjectID *id, ObjectType *type, void **data, size_t *size) {
     char path[512];
-    snprintf(path, sizeof(path), ".pes/objects/%.2s/%s", hex, hex + 2);
+    object_path(id, path, sizeof(path));
 
     FILE *f = fopen(path, "rb");
     if (!f) return -1;
 
-    // read file
     fseek(f, 0, SEEK_END);
     size_t file_size = ftell(f);
     rewind(f);
@@ -118,15 +112,15 @@ int object_read(const unsigned char *hash, char *type, void **data, size_t *size
     fclose(f);
 
     // verify hash
-    unsigned char check_hash[32];
-    SHA256(buffer, file_size, check_hash);
+    ObjectID check;
+    compute_hash(buffer, file_size, &check);
 
-    if (memcmp(hash, check_hash, 32) != 0) {
+    if (memcmp(id->hash, check.hash, HASH_SIZE) != 0) {
         free(buffer);
         return -1;
     }
 
-    // find header end
+    // find header
     char *null_pos = memchr(buffer, '\0', file_size);
     if (!null_pos) {
         free(buffer);
@@ -135,24 +129,25 @@ int object_read(const unsigned char *hash, char *type, void **data, size_t *size
 
     size_t header_len = null_pos - (char *)buffer;
 
-    // extract header
     char header[64];
-    if (header_len >= sizeof(header)) {
+    memcpy(header, buffer, header_len);
+    header[header_len] = '\0';
+
+    char type_str[16];
+    sscanf(header, "%s %zu", type_str, size);
+
+    
+    if (strcmp(type_str, "blob") == 0) {
+        *type = OBJ_BLOB;
+    } else if (strcmp(type_str, "tree") == 0) {
+        *type = OBJ_TREE;
+    } else if (strcmp(type_str, "commit") == 0) {
+        *type = OBJ_COMMIT;
+    } else {
         free(buffer);
         return -1;
     }
 
-    memcpy(header, buffer, header_len);
-    header[header_len] = '\0';
-
-    // parse header
-    char type_str[16];
-    sscanf(header, "%s %zu", type_str, size);
-
-    // copy type (IMPORTANT: string, not enum)
-    strcpy(type, type_str);
-
-    // extract data
     size_t data_offset = header_len + 1;
 
     *data = malloc(*size);
