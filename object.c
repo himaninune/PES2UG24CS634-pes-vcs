@@ -93,10 +93,64 @@ int object_exists(const ObjectID *id) {
 
 //
 // Returns 0 on success, -1 on error.
-int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out) {
-    // TODO: Implement
-    (void)type; (void)data; (void)len; (void)id_out;
-    return -1;
+int object_write(const char *type, const void *data, size_t size, unsigned char *out_hash) {
+    // 1. Create header: "type size\0"
+    char header[64];
+    int header_len = snprintf(header, sizeof(header), "%s %zu", type, size) + 1;
+
+    // 2. Combine header + data
+    size_t total_size = header_len + size;
+    unsigned char *buffer = malloc(total_size);
+    if (!buffer) return -1;
+
+    memcpy(buffer, header, header_len);
+    memcpy(buffer + header_len, data, size);
+
+    // 3. Compute SHA-256
+    SHA256(buffer, total_size, out_hash);
+
+    // 4. Convert hash to hex
+    char hex[65];
+    for (int i = 0; i < 32; i++) {
+        sprintf(hex + (i * 2), "%02x", out_hash[i]);
+    }
+    hex[64] = '\0';
+
+    // 5. Create directory path (.pes/objects/ab/)
+    char dir[256];
+    snprintf(dir, sizeof(dir), ".pes/objects/%.2s", hex);
+    mkdir(".pes", 0755);
+    mkdir(".pes/objects", 0755);
+    mkdir(dir, 0755);
+
+    // 6. Full file path
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", dir, hex + 2);
+
+    // If already exists → skip write
+    if (access(path, F_OK) == 0) {
+        free(buffer);
+        return 0;
+    }
+
+    // 7. Write temp file
+    char tmp_path[512];
+    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
+
+    FILE *f = fopen(tmp_path, "wb");
+    if (!f) {
+        free(buffer);
+        return -1;
+    }
+
+    fwrite(buffer, 1, total_size, f);
+    fclose(f);
+
+    // 8. Rename (atomic write)
+    rename(tmp_path, path);
+
+    free(buffer);
+    return 0;
 }
 
 // Read an object from the store.
@@ -121,8 +175,64 @@ int object_write(ObjectType type, const void *data, size_t len, ObjectID *id_out
 //
 // The caller is responsible for calling free(*data_out).
 // Returns 0 on success, -1 on error (file not found, corrupt, etc.).
-int object_read(const ObjectID *id, ObjectType *type_out, void **data_out, size_t *len_out) {
-    // TODO: Implement
-    (void)id; (void)type_out; (void)data_out; (void)len_out;
-    return -1;
+int object_read(const unsigned char *hash, char *type, void **data, size_t *size) {
+    // 1. Convert hash to hex
+    char hex[65];
+    for (int i = 0; i < 32; i++) {
+        sprintf(hex + (i * 2), "%02x", hash[i]);
+    }
+    hex[64] = '\0';
+
+    // 2. Build file path
+    char path[512];
+    snprintf(path, sizeof(path), ".pes/objects/%.2s/%s", hex, hex + 2);
+
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+
+    // 3. Get file size
+    fseek(f, 0, SEEK_END);
+    size_t file_size = ftell(f);
+    rewind(f);
+
+    unsigned char *buffer = malloc(file_size);
+    if (!buffer) {
+        fclose(f);
+        return -1;
+    }
+
+    fread(buffer, 1, file_size, f);
+    fclose(f);
+
+    // 4. Verify hash
+    unsigned char check_hash[32];
+    SHA256(buffer, file_size, check_hash);
+
+    if (memcmp(hash, check_hash, 32) != 0) {
+        free(buffer);
+        return -1;
+    }
+
+    // 5. Parse header
+    char *null_pos = memchr(buffer, '\0', file_size);
+    if (!null_pos) {
+        free(buffer);
+        return -1;
+    }
+
+    sscanf((char *)buffer, "%s %zu", type, size);
+
+    size_t header_len = (null_pos - (char *)buffer) + 1;
+
+    // 6. Extract data
+    *data = malloc(*size);
+    if (!*data) {
+        free(buffer);
+        return -1;
+    }
+
+    memcpy(*data, buffer + header_len, *size);
+
+    free(buffer);
+    return 0;
 }
