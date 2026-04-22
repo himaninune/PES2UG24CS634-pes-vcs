@@ -9,13 +9,13 @@
 // Example single entry (conceptual):
 //   "100644 hello.txt\0" followed by 32 raw bytes of SHA-256
 #include "index.h"
-#include "object.c"
 #include "tree.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <dirent.h>
 #include <sys/stat.h>
+int object_write(const char *type, const void *data, size_t size, unsigned char *out_hash);
 
 // ─── Mode Constants ─────────────────────────────────────────────────────────
 
